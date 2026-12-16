@@ -117,12 +117,23 @@ func (r *Runner) preflight(ctx context.Context) error {
 		_ = json.Unmarshal(raw, &code)
 		caps.HistoryCode = len(strings.TrimPrefix(code, "0x")) > 0
 	}
-	if caps.HistoryCode {
-		if raw, err := r.el.CallResult(ctx, "eth_call", historyCall(head.Number-1), ethrpc.Quantity(head.Number)); err == nil {
-			if got, err := ethrpc.CanonHash(raw); err == nil && got == ethrpc.HashHex(head.ParentHash) {
-				caps.HistoryCanary = true
-			}
+	canaryOK := func(c stateCanary) bool {
+		raw, err := r.el.CallResult(ctx, "eth_call", c.call(head.Number-1), ethrpc.Quantity(head.Number))
+		if err != nil {
+			return false
 		}
+		got, err := ethrpc.CanonHash(raw)
+		return err == nil && got == ethrpc.HashHex(head.ParentHash)
+	}
+	switch {
+	case caps.HistoryCode && canaryOK(canaryHistoryContract):
+		caps.HistoryCanary = true
+		r.canary = canaryHistoryContract
+		caps.StateCanary = r.canary.String()
+	case !caps.HistoryCode && canaryOK(canaryBlockhash):
+		r.canary = canaryBlockhash
+		caps.StateCanary = r.canary.String()
+		r.log.Infof("no EIP-2935 history contract; state probes read the parent hash through a BLOCKHASH contract-creation eth_call")
 	}
 
 	for _, p := range r.cfg.EnabledProbes() {
@@ -157,8 +168,8 @@ func (r *Runner) preflight(ctx context.Context) error {
 
 func (r *Runner) probeCapability(ctx context.Context, probe string, head *ethrpc.Header, caps *schema.Capabilities) *schema.ProbeCapability {
 	c := &schema.ProbeCapability{}
-	if strings.HasPrefix(probe, "state_") && !(caps.HistoryCode && caps.HistoryCanary) {
-		c.Reason = "EIP-2935 history contract missing or canary returned an unexpected value"
+	if strings.HasPrefix(probe, "state_") && caps.StateCanary == "" {
+		c.Reason = "neither the EIP-2935 history contract nor the BLOCKHASH canary returned the parent hash"
 		return c
 	}
 
@@ -173,11 +184,11 @@ func (r *Runner) probeCapability(ctx context.Context, probe string, head *ethrpc
 		tx = &sample.TxHashes[len(sample.TxHashes)-1]
 	}
 
-	method, params := request(probe, head.Number, head.Hash, tx)
+	method, params := request(probe, r.canary, head.Number, head.Hash, tx)
 	if probe == schema.ProbeStateLatest {
 		// "latest" may have advanced since head was read; the canary for the
 		// actual latest block is not known here, so only check the shape.
-		method, params = request(schema.ProbeStateNumber, head.Number, head.Hash, nil)
+		method, params = request(schema.ProbeStateNumber, r.canary, head.Number, head.Hash, nil)
 	}
 	reply := ethrpc.Parse(r.el.Call(ctx, method, params...))
 	if reply.Class != schema.ClassResult {
@@ -217,13 +228,13 @@ func (r *Runner) futureRequest(probe string, head uint64) (string, []any) {
 	future := head + futureOffset
 	switch probe {
 	case schema.ProbeStateNumber, schema.ProbeLogsNumber:
-		return request(probe, future, common.Hash{}, nil)
+		return request(probe, r.canary, future, common.Hash{}, nil)
 	case schema.ProbeStateLatest:
-		return "eth_call", []any{historyCall(future), "latest"}
+		return "eth_call", []any{r.canary.call(future), "latest"}
 	case schema.ProbeTransactionReceipt:
-		return request(probe, future, unknownHash, &unknownHash)
+		return request(probe, r.canary, future, unknownHash, &unknownHash)
 	default:
-		return request(probe, future, unknownHash, nil)
+		return request(probe, r.canary, future, unknownHash, nil)
 	}
 }
 

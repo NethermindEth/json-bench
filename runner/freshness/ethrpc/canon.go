@@ -529,6 +529,16 @@ func HistoryCalldata(number uint64) string {
 // HistoryContract is the EIP-2935 history storage address.
 const HistoryContract = "0x0000F90827F1C53a10cb7A02335B175320002935"
 
+// BlockhashInitcode is creation code that returns BLOCKHASH(number) as 32
+// bytes: PUSH8 number, BLOCKHASH, PUSH1 0, MSTORE, PUSH1 32, PUSH1 0, RETURN.
+// Executed through a contract-creation eth_call it yields the same answer as
+// the EIP-2935 read on chains that do not deploy the history contract. The
+// number is a literal rather than NUMBER-1 because clients disagree on whether
+// eth_call at block N runs with NUMBER = N or N+1.
+func BlockhashInitcode(number uint64) string {
+	return fmt.Sprintf("0x67%016x4060005260206000f3", number)
+}
+
 func Quantity(n uint64) string { return hexutil.EncodeUint64(n) }
 
 func HashHex(h common.Hash) string { return strings.ToLower(h.Hex()) }

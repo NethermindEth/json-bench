@@ -35,7 +35,30 @@ func needsStablePolls(probe string) bool {
 	return false
 }
 
-func historyCall(parent uint64) map[string]any {
+// stateCanary selects how the state probes read the parent hash of block N
+// from state at N. Both variants answer with the same 32-byte hash.
+type stateCanary int
+
+const (
+	canaryHistoryContract stateCanary = iota
+	canaryBlockhash
+)
+
+func (c stateCanary) String() string {
+	if c == canaryBlockhash {
+		return "blockhash_initcode"
+	}
+	return "eip2935"
+}
+
+func (c stateCanary) call(parent uint64) map[string]any {
+	if c == canaryBlockhash {
+		return map[string]any{
+			"from": callerAddress,
+			"gas":  callGas,
+			"data": ethrpc.BlockhashInitcode(parent),
+		}
+	}
 	return map[string]any{
 		"from": callerAddress,
 		"to":   ethrpc.HistoryContract,
@@ -46,14 +69,14 @@ func historyCall(parent uint64) map[string]any {
 
 // request builds the JSON-RPC call for probe on block number n. hash and tx
 // are only needed by hash-addressed probes.
-func request(probe string, n uint64, hash common.Hash, tx *common.Hash) (string, []any) {
+func request(probe string, canary stateCanary, n uint64, hash common.Hash, tx *common.Hash) (string, []any) {
 	switch probe {
 	case schema.ProbeStateNumber:
-		return "eth_call", []any{historyCall(n - 1), ethrpc.Quantity(n)}
+		return "eth_call", []any{canary.call(n - 1), ethrpc.Quantity(n)}
 	case schema.ProbeStateLatest:
-		return "eth_call", []any{historyCall(n - 1), "latest"}
+		return "eth_call", []any{canary.call(n - 1), "latest"}
 	case schema.ProbeStateHashCanonical:
-		return "eth_call", []any{historyCall(n - 1), map[string]any{"blockHash": ethrpc.HashHex(hash), "requireCanonical": true}}
+		return "eth_call", []any{canary.call(n - 1), map[string]any{"blockHash": ethrpc.HashHex(hash), "requireCanonical": true}}
 	case schema.ProbeLogsNumber:
 		q := ethrpc.Quantity(n)
 		return "eth_getLogs", []any{map[string]any{"fromBlock": q, "toBlock": q}}

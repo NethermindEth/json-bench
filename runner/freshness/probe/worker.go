@@ -155,7 +155,7 @@ func (w *worker) request() (string, []any) {
 	if w.exp.Header != nil {
 		hash = w.exp.Header.Hash
 	}
-	return request(w.probe, w.t.number, hash, w.exp.TxHash)
+	return request(w.probe, w.r.canary, w.t.number, hash, w.exp.TxHash)
 }
 
 // handle records one response and reports whether the probe is done.

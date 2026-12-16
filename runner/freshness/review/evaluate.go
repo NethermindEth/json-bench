@@ -163,7 +163,7 @@ func evaluate(run *ProbeRun, probe string, t *schema.Target, ref *Reference, slo
 }
 
 // applicable reports whether the reference block has records for a probe.
-// State probes always apply: every block writes the EIP-2935 slot.
+// State probes always apply: every block has a parent hash to read.
 func applicable(probe string, ref *Reference) bool {
 	switch probe {
 	case schema.ProbeLogsNumber, schema.ProbeLogsHash:
