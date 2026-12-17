@@ -179,3 +179,17 @@ func TestOutOfRangeValuesAreRejected(t *testing.T) {
 	require.NoError(t, err)
 	require.Equal(t, int64(1790344644)*1e9, ns)
 }
+
+func TestCanonHashUnwrapsBlockhashInitcodeAnswer(t *testing.T) {
+	hash := "0xef822464c270f786409edc7fb8c6c01d77ed26366510249767aeb4962b1b9bdd"
+	got, err := CanonHash(json.RawMessage(`"0x00` + hash[2:] + `"`))
+	require.NoError(t, err)
+	require.Equal(t, hash, got)
+
+	got, err = CanonHash(json.RawMessage(`"` + hash + `"`))
+	require.NoError(t, err)
+	require.Equal(t, hash, got)
+
+	_, err = CanonHash(json.RawMessage(`"0x01` + hash[2:] + `"`))
+	require.Error(t, err)
+}

@@ -1,0 +1,76 @@
+# Expected differences between XDPoSChain (reference, first in --client-refs) and other XDC clients.
+# Only fields one client adds on top of the reference and error wording are suppressed; XDPoS_* schema
+# differences (key casing, hex vs decimal) are left visible because tooling parses the reference's shape.
+comparison:
+  rules:
+    - method: eth_getLogs
+      path: "result[*].blockTimestamp"
+      kind: ignore
+    - method: eth_getBlockReceipts
+      path: "result[*].logs[*].blockTimestamp"
+      kind: ignore
+    - method: eth_getTransactionReceipt
+      path: "result.logs[*].blockTimestamp"
+      kind: ignore
+    - method: eth_getTransactionByHash
+      path: result.blockTimestamp
+      kind: ignore
+    - method: eth_getBlockByNumber
+      path: "result.transactions[*].blockTimestamp"
+      kind: ignore
+    - method: eth_getBlockByHash
+      path: "result.transactions[*].blockTimestamp"
+      kind: ignore
+    # XDPoSChain omits chainId and yParity on legacy (EIP-155) transactions.
+    - method: eth_getTransactionByHash
+      path: result.chainId
+      kind: ignore
+    - method: eth_getTransactionByHash
+      path: result.yParity
+      kind: ignore
+    - method: eth_getBlockByNumber
+      path: "result.transactions[*].chainId"
+      kind: ignore
+    - method: eth_getBlockByNumber
+      path: "result.transactions[*].yParity"
+      kind: ignore
+    - method: eth_getBlockByHash
+      path: "result.transactions[*].chainId"
+      kind: ignore
+    - method: eth_getBlockByHash
+      path: "result.transactions[*].yParity"
+      kind: ignore
+    - method: XDPoS_getV2BlockByNumber
+      kind: error_presence_only
+    - method: XDPoS_getV2BlockByHash
+      kind: error_presence_only
+    - method: XDPoS_getMasternodesByNumber
+      kind: error_presence_only
+    - method: XDPoS_getMissedRoundsInEpochByBlockNum
+      kind: error_presence_only
+    - method: XDPoS_getSnapshot
+      kind: error_presence_only
+    - method: XDPoS_getSnapshotAtHash
+      kind: error_presence_only
+    - method: XDPoS_getSigners
+      kind: error_presence_only
+    - method: XDPoS_getSignersAtHash
+      kind: error_presence_only
+    - method: XDPoS_getEpochNumbersBetween
+      kind: error_presence_only
+    - method: XDPoS_getBlockInfoByEpochNum
+      kind: error_presence_only
+    - method: XDPoS_getRewardByAccount
+      kind: error_presence_only
+    - method: eth_getRewardByHash
+      kind: error_presence_only
+    - method: eth_getBlockSignersByNumber
+      kind: error_presence_only
+    - method: eth_getBlockSignersByHash
+      kind: error_presence_only
+    - method: eth_getBlockFinalityByNumber
+      kind: error_presence_only
+    - method: eth_getBlockFinalityByHash
+      kind: error_presence_only
+    - method: eth_getCandidateStatus
+      kind: error_presence_only

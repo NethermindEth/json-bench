@@ -296,6 +296,37 @@ serve at all. Instead read both heads immediately before and after the run and
 re-run until it lands inside one block; confirm by replaying a differing call
 directly against both nodes while their heads agree.
 
+## XDC — Nethermind vs XDPoSChain (reference)
+
+Seen 2026-12 with Nethermind master-747ab79 against XDPoSChain v2.7.1; rules in
+`config/compare/xdc-rules.yaml`.
+
+- **Expected, suppressed:** Nethermind adds `blockTimestamp` to logs and
+  transactions, and `chainId`/`yParity` to legacy transactions.
+- **Capability, not a defect:** a snap-synced Nethermind fails XDPoS snapshot
+  and epoch reads below its sync pivot (`Cannot get epoch switch info …`,
+  `Snapshot not found …`; `-32002` for `eth_getBlockSigners*`/`Finality*`, which
+  the tool buckets as `no_state`). Below `Receipt.TxLookupLimit`,
+  `eth_getTransactionByHash`/`Receipt` return `null` while `eth_getBlockReceipts`
+  still answers. XDPoSChain without `--store-reward` answers
+  `XDPoS_getRewardByAccount` with `open : no such file or directory`, and
+  `eth_getRewardByHash` without rewards for some blocks.
+- **Real, left visible:** Nethermind's `XDPoS_*` results use camelCase keys
+  and hex quantities, where XDPoSChain uses Go field names (`Number`, `Hash`,
+  `EncodedRLP`) and decimal numbers. Values match once normalised.
+  `XDPoS_getBlockInfoByEpochNum` renames fields (`epochBlockHash`
+  vs `hash`, `epochFirstBlockNumber` vs `firstBlock`). `XDPoS_networkInformation`
+  reports different lending and XDCX listing addresses. `XDPoS_getSnapshot`
+  returns a signer list where XDPoSChain returns an empty map.
+  `eth_getBlockSigners*` return the same set in a different order.
+- **Real defect:** `debug_traceTransaction`/`debug_traceBlockByNumber` with
+  `callTracer` on a BlockSigner transaction (to `0x…0089`) return struct-logger
+  output (`{"gas":0,"failed":false,"returnValue":"0x","structLogs":[]}`) on
+  Nethermind instead of a call frame.
+- **Tracer convention:** XDPoSChain's `callTracer` reports top-level `gas`
+  after intrinsic gas and `gasUsed` before refunds, and `0x0` for plain transfers.
+  Nethermind reports the gas limit and the receipt's `gasUsed`. Receipts agree.
+
 ## Repro snippet template
 
 ```bash

@@ -1,0 +1,72 @@
+test_name: "Realistic XDC traffic mix"
+description: "XDC mainnet (chain_id 50) read traffic for pruned full nodes. State reads and eth_call target `latest`; blocks, receipts, transactions, logs and XDPoS consensus reads are pinned to V2 heights (above 80,370,000) that both Nethermind and XDPoSChain hold. Head-dependent XDPoS reads (current epoch, vote pool, candidates) are a separate slice. See xdc-workloads.md."
+clients:
+  - nethermind
+  - xdposchain
+duration: "5m"
+rps: 100
+vus: 64
+calls:
+  - name: "eth_call (head)"
+    file: "./rpc-calls/xdc/head-state/eth_call-xdc-latest.jsonl"
+    file_type: "jsonl"
+    weight: 200
+  - name: "eth_getBlockByNumber (latest)"
+    method: "eth_getBlockByNumber"
+    params:
+      - "latest"
+      - false
+    weight: 100
+  - name: "eth_blockNumber"
+    method: "eth_blockNumber"
+    params: []
+    weight: 50
+  - name: "eth_chainId"
+    method: "eth_chainId"
+    params: []
+    weight: 30
+  - name: "eth_getBlockReceipts (latest)"
+    method: "eth_getBlockReceipts"
+    params:
+      - "latest"
+    weight: 40
+  - name: "blocks (historical)"
+    file: "./rpc-calls/xdc/history/historical-blocks-xdc.jsonl"
+    file_type: "jsonl"
+    weight: 60
+  - name: "eth_getBlockReceipts (historical)"
+    file: "./rpc-calls/xdc/history/eth_getBlockReceipts-xdc.jsonl"
+    file_type: "jsonl"
+    weight: 30
+  - name: "transactions (historical)"
+    file: "./rpc-calls/xdc/history/transactions-xdc.jsonl"
+    file_type: "jsonl"
+    weight: 40
+  - name: "eth_getLogs (historical)"
+    file: "./rpc-calls/xdc/history/get-logs-xdc.jsonl"
+    file_type: "jsonl"
+    weight: 30
+  - name: "eth_getBalance (head)"
+    file: "./rpc-calls/xdc/head-state/eth_getBalance-xdc-latest.jsonl"
+    file_type: "jsonl"
+    weight: 40
+  - name: "eth_getCode (head)"
+    file: "./rpc-calls/xdc/head-state/eth_getCode-xdc-latest.jsonl"
+    file_type: "jsonl"
+    weight: 15
+  - name: "eth_getStorageAt (head)"
+    file: "./rpc-calls/xdc/head-state/eth_getStorageAt-xdc-latest.jsonl"
+    file_type: "jsonl"
+    weight: 15
+  - name: "eth_getTransactionCount (head)"
+    file: "./rpc-calls/xdc/head-state/eth_getTransactionCount-xdc-latest.jsonl"
+    file_type: "jsonl"
+    weight: 15
+  - name: "XDPoS consensus (historical)"
+    file: "./rpc-calls/xdc/history/xdpos-xdc.jsonl"
+    file_type: "jsonl"
+    weight: 60
+  - name: "XDPoS consensus (head)"
+    file: "./rpc-calls/xdc/head-consensus/xdpos-xdc-latest.jsonl"
+    file_type: "jsonl"
+    weight: 20

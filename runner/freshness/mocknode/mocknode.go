@@ -81,18 +81,19 @@ type chain struct {
 // Node fields are guarded by the shared chain mutex.
 type Node struct {
 	*chain
-	vis      map[uint64]Visibility
-	style    NotReadyStyle
-	syncing  bool
-	delay    map[string]time.Duration
-	failNext map[string]int
-	disabled map[string]bool
-	calls    map[string]int
-	server   *httptest.Server
-	beacon   *httptest.Server
-	subsMu   sync.Mutex
-	subs     []*subscriber
-	topics   []string
+	vis       map[uint64]Visibility
+	style     NotReadyStyle
+	syncing   bool
+	noHistory bool
+	delay     map[string]time.Duration
+	failNext  map[string]int
+	disabled  map[string]bool
+	calls     map[string]int
+	server    *httptest.Server
+	beacon    *httptest.Server
+	subsMu    sync.Mutex
+	subs      []*subscriber
+	topics    []string
 }
 
 type subscriber struct {
@@ -172,6 +173,10 @@ func (n *Node) Close() {
 
 func (n *Node) SetStyle(s NotReadyStyle) { n.mu.Lock(); n.style = s; n.mu.Unlock() }
 func (n *Node) SetSyncing(v bool)        { n.mu.Lock(); n.syncing = v; n.mu.Unlock() }
+
+// RemoveHistoryContract makes the node behave like a pre-Prague chain: no
+// EIP-2935 code, and only contract-creation calls can read block hashes.
+func (n *Node) RemoveHistoryContract() { n.mu.Lock(); n.noHistory = true; n.mu.Unlock() }
 
 // SetEventTopics limits the event stream to these topics: a request naming
 // any other topic is rejected with 400, as CLs with a partial events API do.
@@ -428,7 +433,7 @@ func (n *Node) dispatch(r rpcReq) (any, *rpcErr, int) {
 		}
 		return n.blockJSON(b), nil, 0
 	case "eth_getCode":
-		if strings.EqualFold(str(0), "0x0000F90827F1C53a10cb7A02335B175320002935") {
+		if !n.noHistory && strings.EqualFold(str(0), "0x0000F90827F1C53a10cb7A02335B175320002935") {
 			return "0x3373fffffffffffffffffffffffffffffffffffffffe14604657602036036042575f35600143038111604257611fff81430311604257611fff9006545f5260205ff35b5f5ffd5b5f35611fff60014303065500", nil, 0
 		}
 		return "0x", nil, 0
@@ -491,10 +496,21 @@ func (n *Node) resolveTag(tag string, ok func(Visibility) bool) (uint64, bool) {
 
 func (n *Node) call(r rpcReq) (any, *rpcErr, int) {
 	var obj struct {
+		To   string `json:"to"`
 		Data string `json:"data"`
 	}
 	_ = json.Unmarshal(r.Params[0], &obj)
 	x := new(big.Int).SetBytes(common.FromHex(obj.Data))
+	if obj.To == "" {
+		// Contract creation: only the BLOCKHASH initcode is understood.
+		code := common.FromHex(obj.Data)
+		if len(code) != 18 || code[0] != 0x67 || code[11] != 0x01 {
+			return nil, &rpcErr{Code: 3, Message: "execution reverted"}, 0
+		}
+		x = new(big.Int).SetBytes(code[1:9])
+	} else if n.noHistory {
+		return "0x", nil, 0
+	}
 	var target *Block
 	var sel string
 	if json.Unmarshal(r.Params[1], &sel) == nil {
@@ -527,6 +543,9 @@ func (n *Node) call(r rpcReq) (any, *rpcErr, int) {
 	}
 	if anc == nil {
 		return nil, &rpcErr{Code: 3, Message: "execution reverted"}, 0
+	}
+	if obj.To == "" {
+		return "0x00" + anc.Hash.Hex()[2:], nil, 0
 	}
 	return anc.Hash.Hex(), nil, 0
 }

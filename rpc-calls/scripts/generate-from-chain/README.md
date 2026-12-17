@@ -37,6 +37,10 @@ go run ./rpc-calls/scripts/verify-calls \
 | `--proof` | `true` | emit `eth_getProof` fixtures into `--proof-output-dir` |
 | `--proof-output-dir` | `rpc-calls/proofs/` | separate destination for the proof fixtures |
 | `--proof-slots` | `3` | populated storage slots to prove per account |
+| `--calls-per-block` | `4` | `eth_call` replays per sampled block; `0` disables |
+| `--state-latest` | `false` | pin state reads and `eth_call` to `latest`, for pruned nodes |
+| `--state-window` | `2000` | with `--state-latest`: draw state targets from this many recent blocks |
+| `--state-output-dir` | `--output-dir` | with `--state-latest`: destination for the `-latest` state files |
 
 ## Output
 
@@ -58,6 +62,17 @@ go run ./rpc-calls/scripts/verify-calls \
 | --- | --- |
 | `eth_getProof-<net>-latest.jsonl` | head-targeted; any node can answer these |
 | `eth_getProof-<net>.jsonl` | pinned heights; needs a **trie** archive |
+
+## Pruned nodes
+
+By default state reads and `eth_call` replays are pinned to the sampled
+heights, which only an archive can answer. `--state-latest` targets a full node
+instead: the targets come from a uniform draw over the last `--state-window`
+blocks, every fixture reads `latest`, and replays that no longer succeed there
+are dropped. The files get the `-latest` suffix
+(`eth_getCode-<net>-latest.jsonl`, `eth_call-<net>-latest.jsonl`) and can be
+sent to their own directory with `--state-output-dir`, so a `runner compare`
+over the history directory never picks up head-dependent calls.
 
 ## Why proofs are kept separate
 

@@ -1,0 +1,19 @@
+test_name: "XDC tracing near head"
+description: "debug_traceBlockByNumber and debug_traceTransaction (callTracer) over the last few XDC blocks. XDPoSChain has no trace_* namespace, so only debug_* is compared. A pruned node can only re-execute blocks whose parent state it still holds, so the fixture file is not checked in: mint it with generate-from-xdc --traces-output immediately before the run, and run every client against the same file at the same time. See xdc-workloads.md."
+clients:
+  - nethermind
+  - xdposchain
+duration: "2m"
+rps: 5
+vus: 32
+calls:
+  - name: "debug_traceBlockByNumber (latest)"
+    method: "debug_traceBlockByNumber"
+    params:
+      - "latest"
+      - tracer: "callTracer"
+    weight: 1
+  - name: "debug_trace* (recent blocks)"
+    file: "./rpc-calls/xdc/recent/debug-trace-xdc-recent.jsonl"
+    file_type: "jsonl"
+    weight: 3

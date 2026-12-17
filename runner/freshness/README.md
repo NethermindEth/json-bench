@@ -18,7 +18,9 @@ skill in `.claude/skills/`. Config keys and output fields:
 N exists, it polls every 10 ms:
 
 - `state_number`: an `eth_call` to the EIP-2935 history contract at block N.
-  The correct answer is the hash of N−1, which the probe already knows.
+  The correct answer is the hash of N−1, which the probe already knows. Chains
+  without the contract get a contract-creation `eth_call` whose initcode
+  returns `BLOCKHASH(N−1)` instead, with the same expected answer.
 - `logs_number`: `eth_getLogs` for the whole of block N.
 
 Early answers are the node's "block not known yet" error, captured at startup.

@@ -16,6 +16,7 @@ build/
 # `go build ./rpc-calls/scripts/<tool>` drops its binary in the working directory
 /generate-from-chain
 /generate-from-contracts
+/generate-from-xdc
 /verify-calls
 
 # Environment files
@@ -64,3 +65,6 @@ rpc-calls/sources/
 
 # Out-of-tree datasets staged for the generators
 external-data/
+
+# Minted per run by generate-from-xdc --traces-output; stale within hours on a pruned node
+rpc-calls/xdc/recent/

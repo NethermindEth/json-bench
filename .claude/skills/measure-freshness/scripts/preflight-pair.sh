@@ -40,14 +40,22 @@ else
 fi
 
 code=$(rpc eth_getCode "[\"$HISTORY\",\"latest\"]" | result)
-if [ "${#code}" -gt 6 ]; then ok "EIP-2935 history contract present"; else bad "EIP-2935 history contract missing (state probes unsupported): $code"; fi
-
-data=$(python3 -c "print('0x'+(($num)-1).to_bytes(32,'big').hex())")
-canary=$(rpc eth_call "[{\"from\":\"0x0000000000000000000000000000000000000000\",\"to\":\"$HISTORY\",\"gas\":\"0x186a0\",\"data\":\"$data\"},\"$num\"]" | result)
-if [ "$(echo "$canary" | tr -d '"' | tr A-F a-f)" = "$(echo "$parent" | tr A-F a-f)" ]; then
-  ok "EIP-2935 canary at head returns the parent hash"
+if [ "${#code}" -gt 6 ]; then
+  ok "EIP-2935 history contract present"
+  data=$(python3 -c "print('0x'+(($num)-1).to_bytes(32,'big').hex())")
+  call="{\"from\":\"0x0000000000000000000000000000000000000000\",\"to\":\"$HISTORY\",\"gas\":\"0x186a0\",\"data\":\"$data\"}"
+  kind="EIP-2935"
 else
-  bad "EIP-2935 canary returned $canary, expected $parent"
+  warn "EIP-2935 history contract missing; state probes fall back to the BLOCKHASH creation-call canary"
+  data=$(printf '0x67%016x4060015260216000f3' $((num - 1)))
+  call="{\"from\":\"0x0000000000000000000000000000000000000000\",\"gas\":\"0x186a0\",\"data\":\"$data\"}"
+  kind="BLOCKHASH"
+fi
+canary=$(rpc eth_call "[$call,\"$num\"]" | result | sed 's/^"0x00\([0-9a-fA-F]\{64\}\)"$/"0x\1"/')
+if [ "$(echo "$canary" | tr -d '"' | tr A-F a-f)" = "$(echo "$parent" | tr A-F a-f)" ]; then
+  ok "$kind canary at head returns the parent hash"
+else
+  bad "$kind canary returned $canary, expected $parent"
 fi
 
 logs=$(rpc eth_getLogs "[{\"fromBlock\":\"$num\",\"toBlock\":\"$num\"}]" | result) \
@@ -55,7 +63,7 @@ logs=$(rpc eth_getLogs "[{\"fromBlock\":\"$num\",\"toBlock\":\"$num\"}]" | resul
   || bad "eth_getLogs whole block: $logs"
 
 future=$(printf '0x%x' $(( num + 10000 )))
-nr=$(rpc eth_call "[{\"to\":\"$HISTORY\",\"data\":\"$data\"},\"$future\"]")
+nr=$(rpc eth_call "[$call,\"$future\"]")
 echo "  INFO not-ready shape for eth_call at head+10000: $nr"
 
 if [ -n "$CL" ]; then

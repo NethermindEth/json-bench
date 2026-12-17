@@ -1,0 +1,17 @@
+test_name: "XDPoS consensus reads"
+description: "Only the XDC consensus RPCs: XDPoS_* and the XDC eth_* extensions (block signers, finality, rewards, candidates). Historical fixtures are pinned to V2 blocks, epochs and hashes; the head slice reads the current block, epoch, vote pool and candidate set. Isolates the consensus read paths from ordinary block and state traffic. See xdc-workloads.md."
+clients:
+  - nethermind
+  - xdposchain
+duration: "3m"
+rps: 50
+vus: 64
+calls:
+  - name: "XDPoS consensus (historical)"
+    file: "./rpc-calls/xdc/history/xdpos-xdc.jsonl"
+    file_type: "jsonl"
+    weight: 3
+  - name: "XDPoS consensus (head)"
+    file: "./rpc-calls/xdc/head-consensus/xdpos-xdc-latest.jsonl"
+    file_type: "jsonl"
+    weight: 1

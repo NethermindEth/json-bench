@@ -128,3 +128,35 @@ regenerating a corpus — the mainnet fixtures need a mainnet archive, the
   that method; the exact requests are new.
 - Verification: replay with `scripts/verify-calls/` against a mainnet archive
   before use.
+
+## XDC mainnet
+
+- Source: public XDC mainnet full nodes over JSON-RPC
+  (`rpc.xinfin.network`, `erpc.xinfin.network`, XDPoSChain v2.7.0), no external
+  corpus. Chain id 50.
+- Generators: `scripts/generate-from-chain/` with `--state-latest` for the
+  block, receipt, transaction, log and state families, and
+  `scripts/generate-from-xdc/` for the XDPoS consensus RPCs.
+- Range: XDPoS 2.0 blocks only, from 80,370,001. Nethermind implements V2 only
+  and holds bodies and receipts from 80,368,000, so V1-era fixtures would not be
+  comparable. Pinned fixtures stay 1,800 blocks (two epochs) behind the head at
+  generation time.
+- Layout, under `rpc-calls/xdc/`, split by what the fixtures depend on so that
+  `runner compare --from-jsonl` can be pointed at one directory without
+  ingesting head-dependent calls:
+  - `history/` — pinned to a block, hash or epoch. Safe for `runner compare`.
+  - `head-state/` — state reads and `eth_call` at `latest`, since both target
+    clients run as pruned full nodes. Compare only with `--block-override` a
+    few blocks below head.
+  - `head-consensus/` — current block, epoch, vote pool and candidate set.
+    Benchmark only.
+  - `recent/` (gitignored) — `debug_trace*` over the last few blocks, minted on
+    the node right before a tracing run.
+- Generation: `generate-from-chain --network xdc --state-latest --trace=false
+  --proof=false --oldest-block 80370001 --head-lag 1800 --samples 150 --seed 50
+  --calls-per-block 2` and `generate-from-xdc --samples 120 --epoch-samples 50
+  --seed 50`. XDPoSChain has no `trace_*` namespace and no `eth_getProof`, so
+  neither family is generated.
+- Verification: every fixture was executed once by its generator and kept only
+  when answered; replay with `scripts/verify-calls/` against both clients before
+  use.
