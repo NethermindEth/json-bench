@@ -64,6 +64,7 @@ answers `{}`, and those fixtures are dropped.
 | `--head-output-dir` | `rpc-calls/xdc/head-consensus/` | head-dependent fixtures |
 | `--traces-output` | *(none)* | write only recent `debug_trace*` fixtures to this file |
 | `--recent-blocks` | `32` | with `--traces-output`: blocks below head to trace |
+| `--traces-per-block` | `4` | with `--traces-output`: transactions sampled per block for `debug_traceTransaction` |
 | `--samples` | `150` | V2 blocks to sample |
 | `--epoch-samples` | `60` | V2 epochs to sample |
 | `--oldest-block` | `80370001` | lowest block |

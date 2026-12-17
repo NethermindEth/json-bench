@@ -127,6 +127,7 @@ type config struct {
 	oldestBlock   uint64
 	headLag       uint64
 	recentBlocks  uint64
+	tracesPerBlk  int
 	seed          uint64
 }
 
@@ -167,6 +168,7 @@ func main() {
 	oldest := flag.Uint64("oldest-block", firstV2Block, "lowest block to sample; XDC V2 starts at 80,370,001")
 	headLag := flag.Uint64("head-lag", 1800, "stay this many blocks behind head so pinned fixtures are committed on every node")
 	recentBlocks := flag.Uint64("recent-blocks", 32, "with -traces-output: how many blocks below head to trace")
+	tracesPerBlock := flag.Int("traces-per-block", 4, "with -traces-output: transactions sampled per block for debug_traceTransaction")
 	seed := flag.Uint64("seed", 0, "PRNG seed; 0 picks one from the clock")
 	timeout := flag.Duration("timeout", 60*time.Second, "per-request timeout")
 	attempts := flag.Int("attempts", 4, "attempts per request; only transport faults are retried")
@@ -176,7 +178,7 @@ func main() {
 	cfg := config{
 		outputDir: *outputDir, headOutputDir: *headOutputDir, tracesOutput: *tracesOutput,
 		samples: *samples, epochSamples: *epochSamples, oldestBlock: *oldest, headLag: *headLag,
-		recentBlocks: *recentBlocks, seed: *seed,
+		recentBlocks: *recentBlocks, tracesPerBlk: *tracesPerBlock, seed: *seed,
 	}
 	transport := http.DefaultTransport.(*http.Transport).Clone()
 	transport.IdleConnTimeout = 5 * time.Second
@@ -205,7 +207,7 @@ func run(c *client, cfg config) error {
 	}
 
 	if cfg.tracesOutput != "" {
-		if err := g.recentTraces(head, cfg.recentBlocks); err != nil {
+		if err := g.recentTraces(head, cfg.recentBlocks, cfg.tracesPerBlk); err != nil {
 			return err
 		}
 		return g.write(map[string]string{"traces": cfg.tracesOutput})
@@ -386,7 +388,10 @@ func (g *generator) head(masternodes []string) {
 // recentTraces mints debug_trace* fixtures over the last few blocks. A pruned
 // node can only re-execute blocks whose parent state it still holds, so these
 // go stale within hours and are minted right before the run that uses them.
-func (g *generator) recentTraces(head, recent uint64) error {
+// recentTraces samples transactions per block because a client replays the
+// block up to each traced transaction, so tracing all of a busy block's
+// transactions takes longer than a pruned node keeps the state.
+func (g *generator) recentTraces(head, recent uint64, perBlock int) error {
 	callTracer := map[string]any{"tracer": "callTracer"}
 	for n := head - recent; n < head; n++ {
 		raw, err := g.c.call("eth_getBlockByNumber", hexU64(n), true)
@@ -402,7 +407,10 @@ func (g *generator) recentTraces(head, recent uint64) error {
 			return err
 		}
 		g.try("traces", "debug_traceBlockByNumber", hexU64(n), callTracer)
-		for _, tx := range b.Transactions {
+		g.rng.Shuffle(len(b.Transactions), func(i, j int) {
+			b.Transactions[i], b.Transactions[j] = b.Transactions[j], b.Transactions[i]
+		})
+		for _, tx := range b.Transactions[:min(perBlock, len(b.Transactions))] {
 			g.try("traces", "debug_traceTransaction", tx.Hash, callTracer)
 		}
 	}
