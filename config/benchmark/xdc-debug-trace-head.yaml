@@ -7,7 +7,7 @@ duration: "2m"
 rps: 5
 vus: 32
 calls:
-  - name: "debug_traceBlockByNumber (latest, callTracer)"
+  - name: "debug_traceBlockByNumber (latest)"
     method: "debug_traceBlockByNumber"
     params:
       - "latest"
