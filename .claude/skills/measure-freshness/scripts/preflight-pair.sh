@@ -47,11 +47,11 @@ if [ "${#code}" -gt 6 ]; then
   kind="EIP-2935"
 else
   warn "EIP-2935 history contract missing; state probes fall back to the BLOCKHASH creation-call canary"
-  data=$(printf '0x67%016x4060005260206000f3' $((num - 1)))
+  data=$(printf '0x67%016x4060015260216000f3' $((num - 1)))
   call="{\"from\":\"0x0000000000000000000000000000000000000000\",\"gas\":\"0x186a0\",\"data\":\"$data\"}"
   kind="BLOCKHASH"
 fi
-canary=$(rpc eth_call "[$call,\"$num\"]" | result)
+canary=$(rpc eth_call "[$call,\"$num\"]" | result | sed 's/^"0x00\([0-9a-fA-F]\{64\}\)"$/"0x\1"/')
 if [ "$(echo "$canary" | tr -d '"' | tr A-F a-f)" = "$(echo "$parent" | tr A-F a-f)" ]; then
   ok "$kind canary at head returns the parent hash"
 else

@@ -47,7 +47,7 @@ Flags: `--clients <registry>` (for `client_ref`), `--record-all-attempts`.
   `0x186a0`. Correct = hash of N−1. On chains without the history contract
   (e.g. XDC) preflight switches every state probe to a contract-creation
   `eth_call` whose initcode returns `BLOCKHASH(N−1)`
-  (`0x67<N−1 as 8 bytes>4060005260206000f3`); the expected answer is the same.
+  (`0x67<N−1 as 8 bytes>4060015260216000f3`), which returns a zero byte followed by the hash so EIP-3541 cannot reject hashes starting with `0xef`; the expected answer is the same.
   `capabilities.json` records the choice as `state_canary`.
 - `state_latest`: same call at `"latest"` — "at least N" freshness.
 - `logs_number`: `eth_getLogs` `{fromBlock: N, toBlock: N}`, no filters.

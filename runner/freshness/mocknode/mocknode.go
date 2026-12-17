@@ -504,7 +504,7 @@ func (n *Node) call(r rpcReq) (any, *rpcErr, int) {
 	if obj.To == "" {
 		// Contract creation: only the BLOCKHASH initcode is understood.
 		code := common.FromHex(obj.Data)
-		if len(code) != 18 || code[0] != 0x67 {
+		if len(code) != 18 || code[0] != 0x67 || code[11] != 0x01 {
 			return nil, &rpcErr{Code: 3, Message: "execution reverted"}, 0
 		}
 		x = new(big.Int).SetBytes(code[1:9])
@@ -543,6 +543,9 @@ func (n *Node) call(r rpcReq) (any, *rpcErr, int) {
 	}
 	if anc == nil {
 		return nil, &rpcErr{Code: 3, Message: "execution reverted"}, 0
+	}
+	if obj.To == "" {
+		return "0x00" + anc.Hash.Hex()[2:], nil, 0
 	}
 	return anc.Hash.Hex(), nil, 0
 }
