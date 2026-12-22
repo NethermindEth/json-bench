@@ -45,9 +45,9 @@ points it at.
 ## Prerequisites
 
 - `go build ./runner/...` works from the repo root.
-- Every tested pair: synced EL with the **EIP-2935 history contract active**
-  (Prague/Pectra or later — the state probe depends on it), reachable JSON-RPC,
-  ideally the CL's beacon API too.
+- Every tested pair: synced EL and reachable JSON-RPC, ideally the CL's beacon
+  API too. The state probe reads the EIP-2935 history contract where it exists
+  and falls back to a `BLOCKHASH` creation call elsewhere (see Gotchas).
 - A **reference node that is not one of the tested pairs**, retaining receipts
   for the measured range. Review, not probe, needs it.
 - Synchronised clocks on every probe host (chrony/NTP; PTP is better). Cross-host
@@ -285,8 +285,13 @@ attributing persistent differences to client software.
 
 - **Reference ≠ tested pair.** Using a tested node as reference makes it the
   definition of correct. Review cannot detect this; check the URL.
-- **EIP-2935 required.** Pre-Pectra chains fail the state probes' preflight
-  (`unsupported`), and the probe exits if no probe remains.
+- **No EIP-2935 contract.** Pre-Pectra and non-Ethereum chains (XDC) fall back
+  to a `BLOCKHASH` contract-creation `eth_call` with the same expected answer.
+  Under it, `state_latest` sees a zero hash rather than an error until the
+  block arrives.
+- **No beacon chain.** Leave `cl.beacon_url` empty and set
+  `chain.slot_duration_seconds` (XDC: 2). Freshness is then measured from the
+  block timestamp, which has one-second resolution.
 - **Negative freshness** on a live chain means the probe host's wall clock is
   ahead (data cannot exist before its slot). Check `clock` in the manifest.
 - **Clock fallback.** `clock.mode: auto` needs `chronyc` or `timedatectl`;

@@ -106,9 +106,21 @@ func optAddress(raw json.RawMessage) (string, error) {
 	return s, nil
 }
 
-// CanonHash normalises a 32-byte hex value (the EIP-2935 canary result).
+// CanonHash normalises a 32-byte hex value (the state canary result). A
+// 33-byte value with a leading zero byte is the BLOCKHASH initcode's answer
+// and is unwrapped to the hash.
 func CanonHash(raw json.RawMessage) (string, error) {
-	return fixedHex(raw, common.HashLength)
+	s, err := hexData(raw)
+	if err != nil {
+		return "", err
+	}
+	if len(s) == 2+2*(common.HashLength+1) && strings.HasPrefix(s, "0x00") {
+		s = "0x" + s[4:]
+	}
+	if len(s) != 2+2*common.HashLength {
+		return "", fmt.Errorf("expected %d bytes, got %q", common.HashLength, s)
+	}
+	return s, nil
 }
 
 // Log is the canonical log representation.
@@ -528,6 +540,18 @@ func HistoryCalldata(number uint64) string {
 
 // HistoryContract is the EIP-2935 history storage address.
 const HistoryContract = "0x0000F90827F1C53a10cb7A02335B175320002935"
+
+// BlockhashInitcode is creation code that returns a zero byte followed by
+// BLOCKHASH(number): PUSH8 number, BLOCKHASH, PUSH1 1, MSTORE, PUSH1 33,
+// PUSH1 0, RETURN. The returned bytes become contract code, which EIP-3541
+// rejects when it starts with 0xef, hence the leading zero byte.
+// Executed through a contract-creation eth_call it yields the same answer as
+// the EIP-2935 read on chains that do not deploy the history contract. The
+// number is a literal rather than NUMBER-1 because clients disagree on whether
+// eth_call at block N runs with NUMBER = N or N+1.
+func BlockhashInitcode(number uint64) string {
+	return fmt.Sprintf("0x67%016x4060015260216000f3", number)
+}
 
 func Quantity(n uint64) string { return hexutil.EncodeUint64(n) }
 

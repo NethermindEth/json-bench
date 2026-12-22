@@ -439,3 +439,25 @@ func TestImplausibleSlotDurationIsRejected(t *testing.T) {
 	require.NoError(t, err)
 	require.ErrorContains(t, r.Run(context.Background()), "implausible")
 }
+
+func TestBlockhashCanaryWithoutHistoryContract(t *testing.T) {
+	node := mocknode.New(50, 8, 1)
+	defer node.Close()
+	node.RemoveHistoryContract()
+	x := start(t, testConfig(t, node, 1))
+	require.Equal(t, canaryBlockhash, x.r.canary)
+
+	b := node.Mine(3, 2, 1)
+	pause()
+	node.Publish(b.Number, mocknode.Visibility{State: true})
+	pause()
+	node.Publish(b.Number, mocknode.All())
+	x.wait(t)
+
+	tg := targetsByNumber(t, x.r.Dir())[b.Number]
+	st := tg.Probes[schema.ProbeStateNumber]
+	require.Equal(t, schema.StatusMatched, st.Status, st.Reason)
+	require.False(t, st.LeftCensored)
+	require.Equal(t, "blockhash_initcode", x.r.caps.StateCanary)
+	require.False(t, x.r.caps.HistoryCanary)
+}

@@ -1,0 +1,14 @@
+# Both clients are benchmarked on their own host against the local RPC, so both
+# entries point at the same address; trim the config's client list per host.
+clients:
+  - name: "nethermind"
+    type: "nethermind"
+    url: "${XDC_RPC_URL:-http://127.0.0.1:8545}"
+    timeout: "60s"
+    max_retries: 0
+
+  - name: "xdposchain"
+    type: "xdposchain"
+    url: "${XDC_RPC_URL:-http://127.0.0.1:8545}"
+    timeout: "60s"
+    max_retries: 0

@@ -283,6 +283,7 @@ type Capabilities struct {
 	GenesisError  string                      `json:"genesis_error,omitempty"`
 	HistoryCode   bool                        `json:"eip2935_code_present"`
 	HistoryCanary bool                        `json:"eip2935_canary_ok"`
+	StateCanary   string                      `json:"state_canary,omitempty"`
 	ELSyncing     *bool                       `json:"el_syncing"`
 	CLSync        map[string]any              `json:"cl_sync,omitempty"`
 	CLSyncChecks  map[string]string           `json:"cl_sync_checks,omitempty"`

@@ -142,6 +142,9 @@ type config struct {
 	includeProof   bool
 	proofSlots     int
 	callsPerBlock  int
+	stateTag       string
+	stateWindow    uint64
+	stateOutputDir string
 }
 
 // fileNameFor renders <family>-<network>.jsonl, preserving the corpus
@@ -156,12 +159,35 @@ func fileNameFor(family, network string) string {
 }
 
 // dirFor routes the eth_getProof families to their own directory so a corpus
-// run over outputDir never picks them up. See emitProofs for why.
+// run over outputDir never picks them up (see emitProofs), and tag-pinned state
+// families to stateOutputDir when one is given.
 func (cfg config) dirFor(family string) string {
 	if strings.HasPrefix(family, "eth_getProof") {
 		return cfg.proofOutputDir
 	}
+	if cfg.stateTag != "" && cfg.stateOutputDir != "" && strings.HasSuffix(family, "-"+cfg.stateTag) {
+		return cfg.stateOutputDir
+	}
 	return cfg.outputDir
+}
+
+// stateFamily names a state family's file. Tag-pinned fixtures carry the tag
+// as a suffix (eth_getCode-<net>-latest.jsonl) so they are never mistaken for,
+// or replayed alongside, the height-pinned set.
+func (cfg config) stateFamily(family string) string {
+	if cfg.stateTag == "" {
+		return family
+	}
+	return family + "-" + cfg.stateTag
+}
+
+// stateBlock is the block argument a state fixture sampled at `number` is
+// pinned to.
+func (cfg config) stateBlock(number string) string {
+	if cfg.stateTag != "" {
+		return cfg.stateTag
+	}
+	return number
 }
 
 func main() {
@@ -178,6 +204,9 @@ func main() {
 	includeProof := flag.Bool("proof", true, "emit eth_getProof fixtures into --proof-output-dir")
 	proofSlots := flag.Int("proof-slots", 3, "how many populated storage slots to prove per account")
 	callsPerBlock := flag.Int("calls-per-block", 4, "eth_call fixtures to replay per sampled block; 0 disables")
+	stateLatest := flag.Bool("state-latest", false, "pin state reads and eth_call to latest instead of the sampled height, for nodes that prune state")
+	stateWindow := flag.Uint64("state-window", 2000, "with -state-latest: draw state targets from this many blocks below the sampling ceiling")
+	stateOutputDir := flag.String("state-output-dir", "", "with -state-latest: directory for the head-pinned state files (default -output-dir)")
 	timeout := flag.Duration("timeout", 120*time.Second, "per-request timeout")
 	attempts := flag.Int("attempts", 4, "attempts per request; only transport faults are retried")
 	flag.Parse()
@@ -187,6 +216,10 @@ func main() {
 		oldestBlock: *oldest, headLag: *headLag, logWindow: *logWindow,
 		seed: *seed, includeTrace: *includeTrace, includeProof: *includeProof,
 		proofSlots: *proofSlots, callsPerBlock: *callsPerBlock,
+		stateWindow: *stateWindow, stateOutputDir: *stateOutputDir,
+	}
+	if *stateLatest {
+		cfg.stateTag = "latest"
 	}
 	transport := http.DefaultTransport.(*http.Transport).Clone()
 	// See verify-calls: a reused half-closed keep-alive connection surfaces as a
@@ -214,6 +247,11 @@ func run(c *client, cfg config) error {
 			return err
 		}
 	}
+	if cfg.stateOutputDir != "" {
+		if err := os.MkdirAll(cfg.stateOutputDir, 0o755); err != nil {
+			return err
+		}
+	}
 
 	head, err := hexUint(c, "eth_blockNumber")
 	if err != nil {
@@ -234,7 +272,7 @@ func run(c *client, cfg config) error {
 	rng := rand.New(rand.NewPCG(seed, seed^0x9e3779b97f4a7c15))
 	slog.Info("sampling", "head", head, "ceiling", top, "samples", cfg.samples, "seed", seed)
 
-	blocks, err := sampleBlocks(c, rng, cfg, top)
+	blocks, err := sampleBlocks(c, rng, cfg, top, squareBias)
 	if err != nil {
 		return err
 	}
@@ -276,12 +314,24 @@ func run(c *client, cfg config) error {
 	if err := emitLogs(c, rng, cfg, blocks, emit); err != nil {
 		return err
 	}
+	stateBlocks := blocks
+	if cfg.stateTag != "" {
+		// A pruned node only answers state near head, so the targets come from
+		// a separate uniform draw over the recent window rather than the
+		// history-biased sample.
+		recent := cfg
+		recent.oldestBlock = top - min(cfg.stateWindow, top-1)
+		if stateBlocks, err = sampleBlocks(c, rng, recent, top, uniform); err != nil {
+			return err
+		}
+		slog.Info("sampled recent blocks for tag-pinned state", "count", len(stateBlocks), "tag", cfg.stateTag)
+	}
 	if cfg.callsPerBlock > 0 {
-		if err := emitCalls(c, cfg, blocks, emit); err != nil {
+		if err := emitCalls(c, cfg, stateBlocks, emit); err != nil {
 			return err
 		}
 	}
-	contracts, err := emitState(c, cfg, blocks, emit)
+	contracts, err := emitState(c, cfg, stateBlocks, emit)
 	if err != nil {
 		return err
 	}
@@ -312,18 +362,21 @@ func run(c *client, cfg config) error {
 	return nil
 }
 
-// sampleBlocks draws heights between oldestBlock and top with a square-law bias
-// towards older heights. A uniform draw over a 48M-block, 5-second chain would
-// put nearly every sample in the recent, cheaply-indexed range and never touch
-// the pre-merge era.
-func sampleBlocks(c *client, rng *rand.Rand, cfg config, top uint64) ([]block, error) {
+// squareBias skews the history sample towards older heights. A uniform draw
+// over a 48M-block, 5-second chain would put nearly every sample in the
+// recent, cheaply-indexed range and never touch the pre-merge era.
+func squareBias(u float64) float64 { return u * u }
+
+func uniform(u float64) float64 { return u }
+
+// sampleBlocks draws heights between oldestBlock and top, shaped by bias.
+func sampleBlocks(c *client, rng *rand.Rand, cfg config, top uint64, bias func(float64) float64) ([]block, error) {
 	span := top - cfg.oldestBlock
 	seen := map[uint64]bool{}
 	var out []block
 
 	for attempts := 0; len(out) < cfg.samples && attempts < cfg.samples*4; attempts++ {
-		u := rng.Float64()
-		n := cfg.oldestBlock + uint64(u*u*float64(span))
+		n := cfg.oldestBlock + uint64(bias(rng.Float64())*float64(span))
 		if seen[n] {
 			continue
 		}
@@ -472,7 +525,7 @@ func emitState(c *client, cfg config, blocks []block, emit func(string, outRecor
 			if tx.To == "" {
 				continue
 			}
-			raw, err := c.call("eth_getCode", tx.To, b.Number)
+			raw, err := c.call("eth_getCode", tx.To, cfg.stateBlock(b.Number))
 			if err != nil {
 				return nil, err
 			}
@@ -489,10 +542,11 @@ func emitState(c *client, cfg config, blocks []block, emit func(string, outRecor
 	}
 
 	for _, t := range targets {
-		emit("eth_getCode", outRecord{"eth_getCode", []any{t.address, t.block}})
-		emit("eth_getStorageAt", outRecord{"eth_getStorageAt", []any{t.address, "0x0", t.block}})
-		emit("eth_getBalance", outRecord{"eth_getBalance", []any{t.address, t.block}})
-		emit("eth_getTransactionCount", outRecord{"eth_getTransactionCount", []any{t.address, t.block}})
+		at := cfg.stateBlock(t.block)
+		emit(cfg.stateFamily("eth_getCode"), outRecord{"eth_getCode", []any{t.address, at}})
+		emit(cfg.stateFamily("eth_getStorageAt"), outRecord{"eth_getStorageAt", []any{t.address, "0x0", at}})
+		emit(cfg.stateFamily("eth_getBalance"), outRecord{"eth_getBalance", []any{t.address, at}})
+		emit(cfg.stateFamily("eth_getTransactionCount"), outRecord{"eth_getTransactionCount", []any{t.address, at}})
 	}
 	return targets, nil
 }
@@ -515,7 +569,9 @@ func emitCalls(c *client, cfg config, blocks []block, emit func(string, outRecor
 		if n == 0 {
 			continue
 		}
-		parent := hexU64(n - 1)
+		// With a tag the call runs against current state instead, and the
+		// replay below drops whatever no longer succeeds there.
+		parent := cfg.stateBlock(hexU64(n - 1))
 
 		perBlock := 0
 		for _, tx := range b.Transactions {
@@ -552,7 +608,7 @@ func emitCalls(c *client, cfg config, blocks []block, emit func(string, outRecor
 				continue
 			}
 
-			emit("eth_call", outRecord{"eth_call", []any{call, parent}})
+			emit(cfg.stateFamily("eth_call"), outRecord{"eth_call", []any{call, parent}})
 			kept++
 			perBlock++
 		}

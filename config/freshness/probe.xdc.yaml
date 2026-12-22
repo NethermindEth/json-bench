@@ -1,0 +1,52 @@
+# XDC mainnet (chain id 50): no beacon chain, ~2 s blocks, no EIP-2935 contract.
+#   runner freshness probe --config config/freshness/probe.xdc.yaml
+schema_version: 1
+
+pair:
+  id: ${PAIR_ID:-nethermind-xdc}
+  host_id: ""
+  labels:
+    el: ${EL_LABEL:-nethermind}
+    cl: none
+  el:
+    url: ${EL_RPC_URL:-http://localhost:8545}
+  cl:
+    beacon_url: ""
+
+chain:
+  slot_duration_seconds: 2
+
+start:
+  block: ${START_BLOCK:-0}
+  time: ""
+
+# ~2.4 s average block time: 1500 blocks is about one hour.
+block_count: ${BLOCK_COUNT:-1500}
+warmup_blocks: 32
+max_run_duration_seconds: 14400
+# XDPoS rounds time out and skip; a few empty slots in a row are normal.
+stall_slots: 15
+
+poll_interval_ms: 10
+lookahead_poll_interval_ms: 100
+request_timeout_ms: 2000
+max_inflight_per_probe: 1
+logs_stable_polls: 3
+
+probes:
+  state_number: true
+  logs_number: true
+  state_latest: false
+  state_hash_canonical: false
+  logs_hash: false
+  transaction_receipt: false
+  block_receipts: false
+
+preflight_wait_seconds: 300
+
+clock:
+  mode: auto
+  error_budget_ms: 5
+  step_threshold_ms: 5
+
+output_directory: results/rpc-freshness

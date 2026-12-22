@@ -51,6 +51,7 @@ type Runner struct {
 	caps     *schema.Capabilities
 	probes   []string
 	sigs     map[string]*schema.NotReadySignature
+	canary   stateCanary
 	slotDur  time.Duration
 
 	mu            sync.Mutex
